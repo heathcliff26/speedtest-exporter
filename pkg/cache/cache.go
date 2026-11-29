@@ -1,9 +1,7 @@
 package cache
 
 import (
-	"io"
 	"log/slog"
-	"os"
 	"sync"
 	"time"
 
@@ -17,11 +15,18 @@ const (
 	additionalGraceDuration = 5 * time.Second
 )
 
+type storage interface {
+	// Persist the result
+	Write(result *speedtest.SpeedtestResult) error
+	// Read the result
+	Read() (*speedtest.SpeedtestResult, error)
+}
+
 type Cache struct {
-	persist      bool
-	path         string
 	cacheTime    time.Duration
 	cachedResult *speedtest.SpeedtestResult
+
+	storage storage
 
 	sync.RWMutex
 }
@@ -31,46 +36,26 @@ type Cache struct {
 // This function does not fail if it cannot read from disk, it will just log the error.
 func NewCache(persist bool, path string, cacheTime time.Duration) *Cache {
 	cache := &Cache{
-		persist:   persist,
-		path:      path,
 		cacheTime: cacheTime,
 	}
 
-	if path == "" {
-		cache.persist = false
-	}
-	if !cache.persist {
+	if !persist || path == "" {
 		return cache
 	}
 
-	// #nosec G302: Cache does not contain sensitive data, can be world readable
-	f, err := os.OpenFile(cache.path, os.O_CREATE|os.O_RDWR, 0644)
+	cache.storage = NewFileStorage(path)
+	if cache.storage == nil {
+		slog.Warn("Failed to initialize cache storage, will not persist cache")
+		return cache
+	}
+
+	cachedResult, err := cache.storage.Read()
 	if err != nil {
-		slog.Info("Failed to open cache file, will not persist cache to disk", slog.String("file", cache.path), slog.Any("error", err))
-		cache.persist = false
-		return cache
+		slog.Error("Failed to read cached result", slog.Any("error", err))
 	}
-	defer f.Close()
+	cache.cachedResult = cachedResult
 
-	data, err := io.ReadAll(f)
-	if err != nil {
-		slog.Info("Could not initialize cache from disk", slog.String("file", cache.path), slog.Any("error", err))
-		return cache
-	}
-
-	if len(data) == 0 {
-		slog.Info("Cache file is empty, starting with empty cache", slog.String("file", cache.path))
-		return cache
-	}
-
-	cachedResult := &speedtest.SpeedtestResult{}
-	err = cachedResult.UnmarshalJSON(data)
-	if err != nil {
-		slog.Info("Could not unmarshal cache data from disk", slog.String("file", cache.path), slog.Any("error", err))
-	} else {
-		slog.Info("Initialized cache from disk", slog.String("path", cache.path))
-		cache.cachedResult = cachedResult
-	}
+	slog.Info("Read cache from storage")
 	return cache
 }
 
@@ -101,19 +86,13 @@ func (c *Cache) Save(result *speedtest.SpeedtestResult) {
 	defer c.Unlock()
 
 	c.cachedResult = result
-	if !c.persist {
+	if c.storage == nil {
 		return
 	}
 
-	data, err := result.MarshalJSON()
+	err := c.storage.Write(result)
 	if err != nil {
-		slog.Error("Could not marshal result to JSON", slog.Any("error", err))
-		return
-	}
-	// #nosec G306: Cache does not contain sensitive data, can be world readable
-	err = os.WriteFile(c.path, data, 0644)
-	if err != nil {
-		slog.Error("Could not write cache to disk", slog.String("file", c.path), slog.Any("error", err))
+		slog.Error("Failed to persist result in cache", slog.Any("error", err))
 	}
 }
 
