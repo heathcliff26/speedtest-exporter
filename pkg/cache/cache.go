@@ -16,8 +16,9 @@ const (
 )
 
 const (
-	TypeMemory = "memory"
-	TypeFile   = "file"
+	TypeMemory     = "memory"
+	TypeFile       = "file"
+	TypeKubernetes = "k8s"
 )
 
 type Storage interface {

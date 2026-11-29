@@ -22,6 +22,7 @@ config:
   # Available options are:
   #   memory: Cache does not persist between restarts
   #   file: Cache is written to a file
+  #   k8s: Cache is stored in a kubernetes configmap. Uses in-cluster config
   cacheType: "file"
   # When not empty, tells the exporter to use an external speedtest-cli binary instead of using go-native implementation
   speedtestCLI: ""
