@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/heathcliff26/speedtest-exporter/pkg/cache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,12 +15,14 @@ import (
 func TestValidConfigs(t *testing.T) {
 	defaultConfig := DefaultConfig()
 	defaultConfig.Remote.Instance = defaultConfig.Instance
+	// TODO: Remove once persistCache is removed
+	defaultConfig.CacheType = DEFAULT_CACHE_TYPE
 	c1 := Config{
 		LogLevel:     "warn",
 		Port:         80,
 		Instance:     "test",
 		Cache:        time.Minute,
-		PersistCache: false,
+		CacheType:    cache.TypeMemory,
 		SpeedtestCLI: "/path/to/speedtest",
 		ServerID:     12345,
 		Remote: RemoteConfig{
@@ -28,11 +31,11 @@ func TestValidConfigs(t *testing.T) {
 		},
 	}
 	c2 := Config{
-		LogLevel:     "debug",
-		Port:         2080,
-		Instance:     "test",
-		Cache:        30 * time.Minute,
-		PersistCache: true,
+		LogLevel:  "debug",
+		Port:      2080,
+		Instance:  "test",
+		Cache:     30 * time.Minute,
+		CacheType: cache.TypeFile,
 		Remote: RemoteConfig{
 			Enable:   true,
 			URL:      "https://example.org/",
@@ -43,11 +46,11 @@ func TestValidConfigs(t *testing.T) {
 		},
 	}
 	c3 := Config{
-		LogLevel:     "error",
-		Port:         DEFAULT_PORT,
-		Instance:     "another-instance",
-		Cache:        DEFAULT_CACHE,
-		PersistCache: DEFAULT_PERSIST_CACHE,
+		LogLevel:  "error",
+		Port:      DEFAULT_PORT,
+		Instance:  "another-instance",
+		Cache:     DEFAULT_CACHE,
+		CacheType: DEFAULT_CACHE_TYPE,
 		Remote: RemoteConfig{
 			Enable:   true,
 			URL:      "https://example.org/",
@@ -145,7 +148,7 @@ func TestEnvSubstitution(t *testing.T) {
 	c.LogLevel = "debug"
 	c.Port = 2080
 	c.Cache = time.Minute
-	c.PersistCache = DEFAULT_PERSIST_CACHE
+	c.CacheType = DEFAULT_CACHE_TYPE
 	c.Remote.Instance = c.Instance
 
 	t.Setenv("SPEEDTEST_TEST_LOG_LEVEL", c.LogLevel)
@@ -226,6 +229,45 @@ func TestSetLogLevel(t *testing.T) {
 			if err == nil {
 				assert.Equal(t, tCase.Level, logLevel.Level())
 			}
+		})
+	}
+}
+
+// TODO: Remove once persistCache is removed
+func TestPersistCacheMigrat(t *testing.T) {
+	tMatrix := []struct {
+		Name, Path   string
+		CacheType    string
+		PersistCache bool
+	}{
+		{
+			Name:         "True",
+			Path:         "testdata/persist-cache-migration-true.yaml",
+			CacheType:    cache.TypeFile,
+			PersistCache: true,
+		},
+		{
+			Name:         "False",
+			Path:         "testdata/persist-cache-migration-false.yaml",
+			CacheType:    cache.TypeMemory,
+			PersistCache: false,
+		},
+		{
+			Name:         "Ignored",
+			Path:         "testdata/persist-cache-migration-ignored.yaml",
+			CacheType:    cache.TypeMemory,
+			PersistCache: true,
+		},
+	}
+
+	for _, tCase := range tMatrix {
+		t.Run(tCase.Name, func(t *testing.T) {
+			assert := assert.New(t)
+			c, err := LoadConfig(tCase.Path, false)
+
+			require.NoError(t, err, "Should load config")
+			assert.Equal(tCase.PersistCache, *c.PersistCache, "Should have persistCache set")
+			assert.Equal(tCase.CacheType, c.CacheType, "Should have correct cache type")
 		})
 	}
 }

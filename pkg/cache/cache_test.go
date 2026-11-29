@@ -13,51 +13,26 @@ import (
 func TestNewCache(t *testing.T) {
 	tMatrix := []struct {
 		Name             string
-		Persist          bool
-		Path             string
-		HasStorage       bool
+		Storage          Storage
 		ShouldHaveResult bool
 	}{
 		{
-			Name:             "EmptyPath",
-			Persist:          true,
-			Path:             "",
-			HasStorage:       false,
-			ShouldHaveResult: false,
-		},
-		{
-			Name:             "NoPersist",
-			Persist:          false,
-			Path:             "testdata/result.json",
-			HasStorage:       false,
-			ShouldHaveResult: false,
-		},
-		{
-			Name:             "PathDoesNotExist",
-			Persist:          true,
-			Path:             "/nonexistent/path/result.json",
-			HasStorage:       false,
+			Name:             "NoStorage",
 			ShouldHaveResult: false,
 		},
 		{
 			Name:             "InvalidJSON",
-			Persist:          true,
-			Path:             "testdata/not-json.txt",
-			HasStorage:       true,
+			Storage:          NewFileStorage("testdata/not-json.txt"),
 			ShouldHaveResult: false,
 		},
 		{
 			Name:             "InitializeFromFile",
-			Persist:          true,
-			Path:             "testdata/result.json",
-			HasStorage:       true,
+			Storage:          NewFileStorage("testdata/result.json"),
 			ShouldHaveResult: true,
 		},
 		{
 			Name:             "InitializeFromEmptyFile",
-			Persist:          true,
-			Path:             "testdata/empty-file",
-			HasStorage:       true,
+			Storage:          NewFileStorage("testdata/empty-file"),
 			ShouldHaveResult: false,
 		},
 	}
@@ -65,19 +40,9 @@ func TestNewCache(t *testing.T) {
 	for _, tCase := range tMatrix {
 		t.Run(tCase.Name, func(t *testing.T) {
 			assert := assert.New(t)
-			require := require.New(t)
 
-			var cache *Cache
-			require.NotPanics(func() {
-				cache = NewCache(tCase.Persist, tCase.Path, time.Minute)
-			}, "Should create new cache without panic")
+			cache := NewCache(tCase.Storage, time.Minute)
 
-			if tCase.HasStorage {
-				require.NotNil(cache.storage, "Should have storage")
-				assert.Equal(tCase.Path, cache.storage.(*fileStorage).path, "Path should be set correctly")
-			} else {
-				assert.Nil(cache.storage, "Should not have storage")
-			}
 			assert.Equal(time.Minute, cache.cacheTime, "Cache time should be set correctly")
 			if tCase.ShouldHaveResult {
 				assert.NotNil(cache.cachedResult, "Cached result should be initialized")
