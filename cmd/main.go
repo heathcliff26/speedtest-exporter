@@ -116,6 +116,10 @@ func main() {
 		storage = nil
 	case cache.TypeFile:
 		storage = cache.NewFileStorage("/cache/speedtest-result.json")
+	case cache.TypeKubernetes:
+		storage = cache.NewK8sStorage()
+	default:
+		slog.Error("Unknown cache type", slog.String("type", cfg.CacheType))
 	}
 	resultCache := cache.NewCache(storage, cfg.Cache)
 

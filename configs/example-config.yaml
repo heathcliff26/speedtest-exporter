@@ -12,9 +12,10 @@ instance: ""
 cache: "5m"
 # Select cache storage backend to use.
 # Available options are:
-#   Memory: Cache does not persist between restarts
-#   File: Cache is written to a file
-cacheType: "file"
+#   memory: Cache does not persist between restarts
+#   file: Cache is written to a file
+#   k8s: Cache is stored in a kubernetes configmap. Uses in-cluster config
+cacheType: "File"
 # When not empty, tells the exporter to use an external speedtest-cli binary instead of using go-native implementation
 speedtestCLI: ""
 # Optional Ookla server ID to pin the speedtest to instead of auto-selecting the lowest latency server. 0 means automatic.
