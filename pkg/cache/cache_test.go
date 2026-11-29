@@ -15,49 +15,49 @@ func TestNewCache(t *testing.T) {
 		Name             string
 		Persist          bool
 		Path             string
-		ExpectedPersist  bool
+		HasStorage       bool
 		ShouldHaveResult bool
 	}{
 		{
 			Name:             "EmptyPath",
 			Persist:          true,
 			Path:             "",
-			ExpectedPersist:  false,
+			HasStorage:       false,
 			ShouldHaveResult: false,
 		},
 		{
 			Name:             "NoPersist",
 			Persist:          false,
 			Path:             "testdata/result.json",
-			ExpectedPersist:  false,
+			HasStorage:       false,
 			ShouldHaveResult: false,
 		},
 		{
 			Name:             "PathDoesNotExist",
 			Persist:          true,
 			Path:             "/nonexistent/path/result.json",
-			ExpectedPersist:  false,
+			HasStorage:       false,
 			ShouldHaveResult: false,
 		},
 		{
 			Name:             "InvalidJSON",
 			Persist:          true,
 			Path:             "testdata/not-json.txt",
-			ExpectedPersist:  true,
+			HasStorage:       true,
 			ShouldHaveResult: false,
 		},
 		{
 			Name:             "InitializeFromFile",
 			Persist:          true,
 			Path:             "testdata/result.json",
-			ExpectedPersist:  true,
+			HasStorage:       true,
 			ShouldHaveResult: true,
 		},
 		{
 			Name:             "InitializeFromEmptyFile",
 			Persist:          true,
 			Path:             "testdata/empty-file",
-			ExpectedPersist:  true,
+			HasStorage:       true,
 			ShouldHaveResult: false,
 		},
 	}
@@ -65,11 +65,19 @@ func TestNewCache(t *testing.T) {
 	for _, tCase := range tMatrix {
 		t.Run(tCase.Name, func(t *testing.T) {
 			assert := assert.New(t)
+			require := require.New(t)
 
-			cache := NewCache(tCase.Persist, tCase.Path, time.Minute)
+			var cache *Cache
+			require.NotPanics(func() {
+				cache = NewCache(tCase.Persist, tCase.Path, time.Minute)
+			}, "Should create new cache without panic")
 
-			assert.Equal(tCase.ExpectedPersist, cache.persist, "Persist flag should be set correctly")
-			assert.Equal(tCase.Path, cache.path, "Path should be set correctly")
+			if tCase.HasStorage {
+				require.NotNil(cache.storage, "Should have storage")
+				assert.Equal(tCase.Path, cache.storage.(*fileStorage).path, "Path should be set correctly")
+			} else {
+				assert.Nil(cache.storage, "Should not have storage")
+			}
 			assert.Equal(time.Minute, cache.cacheTime, "Cache time should be set correctly")
 			if tCase.ShouldHaveResult {
 				assert.NotNil(cache.cachedResult, "Cached result should be initialized")
@@ -153,26 +161,26 @@ func TestSave(t *testing.T) {
 		assert := assert.New(t)
 
 		c := &Cache{
-			path:      t.TempDir() + "/cache_test_save.json",
 			cacheTime: time.Minute,
-			persist:   false,
 		}
 
 		expectedResult := speedtest.NewFailedSpeedtestResult()
-		c.Save(expectedResult)
 
-		_, err := os.Stat(c.path)
-		assert.True(os.IsNotExist(err), "Cache file should not be created when persist is false")
+		assert.NotPanics(func() {
+			c.Save(expectedResult)
+		}, "Should not call storage if it is nil")
+
 		assert.Equal(expectedResult, c.cachedResult, "Should cache the result")
 	})
 	t.Run("PersistToDisk", func(t *testing.T) {
 		assert := assert.New(t)
 		require := require.New(t)
 
+		path := t.TempDir() + "/cache_test_save.json"
+		s := NewFileStorage(path)
 		c := &Cache{
-			path:      t.TempDir() + "/cache_test_save.json",
 			cacheTime: time.Minute,
-			persist:   true,
+			storage:   s,
 		}
 
 		expectedResult := speedtest.NewFailedSpeedtestResult()
@@ -180,7 +188,7 @@ func TestSave(t *testing.T) {
 
 		assert.Equal(expectedResult, c.cachedResult, "Should cache the result")
 
-		data, err := os.ReadFile(c.path)
+		data, err := os.ReadFile(path)
 		require.NoError(err, "Cache file should be created when persist is true")
 
 		diskResult := &speedtest.SpeedtestResult{}
@@ -191,10 +199,12 @@ func TestSave(t *testing.T) {
 	t.Run("WriteError", func(t *testing.T) {
 		assert := assert.New(t)
 
+		s := &fileStorage{
+			path: "/path/does/not/exist/cache.json",
+		}
 		c := &Cache{
-			path:      "/path/does/not/exist/cache.json",
 			cacheTime: time.Minute,
-			persist:   true,
+			storage:   s,
 		}
 
 		result := speedtest.NewFailedSpeedtestResult()
