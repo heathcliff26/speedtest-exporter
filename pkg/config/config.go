@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/heathcliff26/promremote/v2/promremote"
+	"github.com/heathcliff26/speedtest-exporter/pkg/cache"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -17,7 +18,7 @@ const (
 	DEFAULT_LOG_LEVEL       = "info"
 	DEFAULT_PORT            = 8080
 	DEFAULT_CACHE           = 5 * time.Minute
-	DEFAULT_PERSIST_CACHE   = true
+	DEFAULT_CACHE_TYPE      = cache.TypeFile
 	DEFAULT_REMOTE_JOB_NAME = "speedtest-exporter"
 )
 
@@ -38,7 +39,8 @@ type Config struct {
 	Port         int           `yaml:"port,omitempty"`
 	Instance     string        `yaml:"instance,omitempty"`
 	Cache        time.Duration `yaml:"cache,omitempty"`
-	PersistCache bool          `yaml:"persistCache,omitempty"`
+	PersistCache *bool         `yaml:"persistCache,omitempty"`
+	CacheType    string        `yaml:"cacheType,omitempty"`
 	SpeedtestCLI string        `yaml:"speedtestCLI,omitempty"`
 	ServerID     int           `yaml:"serverID,omitempty"`
 	Remote       RemoteConfig  `yaml:"remote,omitempty"`
@@ -61,11 +63,12 @@ func DefaultConfig() Config {
 		hostname = "localhost"
 	}
 	return Config{
-		LogLevel:     DEFAULT_LOG_LEVEL,
-		Port:         DEFAULT_PORT,
-		Instance:     hostname,
-		Cache:        DEFAULT_CACHE,
-		PersistCache: DEFAULT_PERSIST_CACHE,
+		LogLevel: DEFAULT_LOG_LEVEL,
+		Port:     DEFAULT_PORT,
+		Instance: hostname,
+		Cache:    DEFAULT_CACHE,
+		// TODO: Enable once persistCache is removed
+		//CacheType: DEFAULT_CACHE_TYPE,
 		Remote: RemoteConfig{
 			JobName: DEFAULT_REMOTE_JOB_NAME,
 		},
@@ -112,6 +115,22 @@ func LoadConfig(path string, env bool) (Config, error) {
 		if c.Remote.Username != c.Remote.Password && (c.Remote.Username == "" || c.Remote.Password == "") {
 			return Config{}, promremote.ErrMissingAuthCredentials{}
 		}
+	}
+
+	// TODO: Remove once persistCache is removed
+	if c.PersistCache != nil {
+		slog.Warn("'persistCache' is deprecated and will be removed in a future release. Use 'cacheType' instead.")
+		if c.CacheType == "" {
+			if *c.PersistCache {
+				c.CacheType = DEFAULT_CACHE_TYPE
+			} else {
+				c.CacheType = cache.TypeMemory
+			}
+		}
+	}
+	// TODO: Remove once persistCache is removed
+	if c.CacheType == "" {
+		c.CacheType = DEFAULT_CACHE_TYPE
 	}
 
 	return c, nil

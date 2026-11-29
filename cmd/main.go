@@ -110,7 +110,14 @@ func main() {
 		os.Exit(1)
 	}
 
-	resultCache := cache.NewCache(cfg.PersistCache, "/cache/speedtest-result.json", cfg.Cache)
+	var storage cache.Storage
+	switch cfg.CacheType {
+	case cache.TypeMemory:
+		storage = nil
+	case cache.TypeFile:
+		storage = cache.NewFileStorage("/cache/speedtest-result.json")
+	}
+	resultCache := cache.NewCache(storage, cfg.Cache)
 
 	collector, err := collector.NewCollector(resultCache, s, cfg.Instance)
 	if err != nil {

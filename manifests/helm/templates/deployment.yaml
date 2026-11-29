@@ -84,7 +84,7 @@ spec:
             - name: config
               mountPath: /config/config.yaml
               subPath: config.yaml
-            {{- if .Values.config.persistCache }}
+            {{- if or .Values.config.persistCache (eq .Values.config.cacheType "file") }}
             - name: cache
               mountPath: /cache
             {{- end }}
@@ -95,7 +95,7 @@ spec:
             items:
               - key: config.yaml
                 path: config.yaml
-        {{- if .Values.config.persistCache }}
+        {{- if or .Values.config.persistCache (eq .Values.config.cacheType "file") }}
         - name: cache
           persistentVolumeClaim:
             claimName: {{ include "speedtest-exporter.fullname" . }}-cache

@@ -12,7 +12,7 @@ type fileStorage struct {
 	path string
 }
 
-func NewFileStorage(path string) storage {
+func NewFileStorage(path string) Storage {
 	// #nosec G302: Cache does not contain sensitive data, can be world readable
 	// #nosec G304: Only called with hardcoded paths outside of testing.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)

@@ -15,7 +15,12 @@ const (
 	additionalGraceDuration = 5 * time.Second
 )
 
-type storage interface {
+const (
+	TypeMemory = "memory"
+	TypeFile   = "file"
+)
+
+type Storage interface {
 	// Persist the result
 	Write(result *speedtest.SpeedtestResult) error
 	// Read the result
@@ -26,7 +31,7 @@ type Cache struct {
 	cacheTime    time.Duration
 	cachedResult *speedtest.SpeedtestResult
 
-	storage storage
+	storage Storage
 
 	sync.RWMutex
 }
@@ -34,18 +39,14 @@ type Cache struct {
 // Create a new Cache instance and try to initialize it from disk if persist is true.
 // If the path is not writable, the cache will not persist to disk.
 // This function does not fail if it cannot read from disk, it will just log the error.
-func NewCache(persist bool, path string, cacheTime time.Duration) *Cache {
+func NewCache(s Storage, cacheTime time.Duration) *Cache {
 	cache := &Cache{
 		cacheTime: cacheTime,
+		storage:   s,
 	}
 
-	if !persist || path == "" {
-		return cache
-	}
-
-	cache.storage = NewFileStorage(path)
 	if cache.storage == nil {
-		slog.Warn("Failed to initialize cache storage, will not persist cache")
+		slog.Info("No cache storage provided, cache will not persist")
 		return cache
 	}
 

@@ -2,7 +2,7 @@ logLevel: "debug"
 port: 2080
 instance: "test"
 cache: "30m"
-persistCache: true
+cacheType: "file"
 remote:
   enable: true
   url: "https://example.org/"

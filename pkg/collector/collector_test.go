@@ -21,7 +21,7 @@ func NewMockSpeedtest() *speedtest.MockSpeedtest {
 
 func TestNewCollector(t *testing.T) {
 	s := NewMockSpeedtest()
-	c := cache.NewCache(false, "", defaultCacheTime)
+	c := cache.NewCache(nil, defaultCacheTime)
 	expectedCollector := &Collector{
 		cache:     c,
 		speedtest: s,
@@ -46,7 +46,7 @@ func TestResultFromCache(t *testing.T) {
 		speedtestRan = true
 	}
 
-	c, err := NewCollector(cache.NewCache(false, "", defaultCacheTime), s, "testinstance")
+	c, err := NewCollector(cache.NewCache(nil, defaultCacheTime), s, "testinstance")
 	require.NoError(t, err, "Should create new Collector")
 
 	expectedResult := speedtest.NewFailedSpeedtestResult()
@@ -68,7 +68,7 @@ func TestRunSpeedtestWhenCacheExpired(t *testing.T) {
 		speedtestRan = true
 	}
 
-	c, err := NewCollector(cache.NewCache(false, "", defaultCacheTime), s, "testinstance")
+	c, err := NewCollector(cache.NewCache(nil, defaultCacheTime), s, "testinstance")
 	require.NoError(t, err, "Should create new Collector")
 	result := c.getSpeedtestResult()
 
@@ -96,7 +96,7 @@ func TestSpeedtestIsNotRunConcurrently(t *testing.T) {
 		time.Sleep(10 * time.Second)
 	}
 
-	c, err := NewCollector(cache.NewCache(false, "", defaultCacheTime), s, "testinstance")
+	c, err := NewCollector(cache.NewCache(nil, defaultCacheTime), s, "testinstance")
 	require.NoError(t, err, "Should create new Collector")
 
 	assert := assert.New(t)

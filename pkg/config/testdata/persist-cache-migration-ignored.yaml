@@ -1,0 +1,8 @@
+logLevel: "warn"
+port: 80
+instance: "test"
+cache: "1m"
+persistCache: true
+cacheType: "memory"
+speedtestCLI: "/path/to/speedtest"
+serverID: 12345
