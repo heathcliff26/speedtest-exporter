@@ -55,29 +55,33 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/heathcliff26/speedtest-exporter/cmd/main.go (30.8%)</option>
+				<option value="file0">github.com/heathcliff26/speedtest-exporter/cmd/main.go (28.2%)</option>
 				
-				<option value="file1">github.com/heathcliff26/speedtest-exporter/pkg/cache/cache.go (93.1%)</option>
+				<option value="file1">github.com/heathcliff26/speedtest-exporter/pkg/cache/cache.go (100.0%)</option>
 				
-				<option value="file2">github.com/heathcliff26/speedtest-exporter/pkg/collector/collector.go (100.0%)</option>
+				<option value="file2">github.com/heathcliff26/speedtest-exporter/pkg/cache/file.go (95.8%)</option>
 				
-				<option value="file3">github.com/heathcliff26/speedtest-exporter/pkg/collector/errors.go (0.0%)</option>
+				<option value="file3">github.com/heathcliff26/speedtest-exporter/pkg/cache/k8s.go (96.4%)</option>
 				
-				<option value="file4">github.com/heathcliff26/speedtest-exporter/pkg/config/config.go (95.9%)</option>
+				<option value="file4">github.com/heathcliff26/speedtest-exporter/pkg/collector/collector.go (100.0%)</option>
 				
-				<option value="file5">github.com/heathcliff26/speedtest-exporter/pkg/config/errors.go (0.0%)</option>
+				<option value="file5">github.com/heathcliff26/speedtest-exporter/pkg/collector/errors.go (0.0%)</option>
 				
-				<option value="file6">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/mock-speedtest.go (37.5%)</option>
+				<option value="file6">github.com/heathcliff26/speedtest-exporter/pkg/config/config.go (96.5%)</option>
 				
-				<option value="file7">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/speedtest-cli.go (78.6%)</option>
+				<option value="file7">github.com/heathcliff26/speedtest-exporter/pkg/config/errors.go (0.0%)</option>
 				
-				<option value="file8">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/speedtest-go.go (72.5%)</option>
+				<option value="file8">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/mock-speedtest.go (37.5%)</option>
 				
-				<option value="file9">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/types.go (100.0%)</option>
+				<option value="file9">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/speedtest-cli.go (78.6%)</option>
 				
-				<option value="file10">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/util.go (100.0%)</option>
+				<option value="file10">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/speedtest-go.go (72.5%)</option>
 				
-				<option value="file11">github.com/heathcliff26/speedtest-exporter/pkg/version/version.go (80.0%)</option>
+				<option value="file11">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/types.go (100.0%)</option>
+				
+				<option value="file12">github.com/heathcliff26/speedtest-exporter/pkg/speedtest/util.go (100.0%)</option>
+				
+				<option value="file13">github.com/heathcliff26/speedtest-exporter/pkg/version/version.go (80.0%)</option>
 				
 				</select>
 			</div>
@@ -203,7 +207,18 @@ func main() {
                 os.Exit(1)
 </span>        }
 
-        <span class="cov0" title="0">resultCache := cache.NewCache(cfg.PersistCache, "/cache/speedtest-result.json", cfg.Cache)
+        <span class="cov0" title="0">var storage cache.Storage
+        switch cfg.CacheType </span>{
+        case cache.TypeMemory:
+                <span class="cov0" title="0">storage = nil</span>
+        case cache.TypeFile:
+                <span class="cov0" title="0">storage = cache.NewFileStorage("/cache/speedtest-result.json")</span>
+        case cache.TypeKubernetes:
+                <span class="cov0" title="0">storage = cache.NewK8sStorage()</span>
+        default:
+                <span class="cov0" title="0">slog.Error("Unknown cache type", slog.String("type", cfg.CacheType))</span>
+        }
+        <span class="cov0" title="0">resultCache := cache.NewCache(storage, cfg.Cache)
 </span>
         <span class="cov0" title="0">collector, err := collector.NewCollector(resultCache, s, cfg.Instance)
         if err != nil </span>{
@@ -248,9 +263,7 @@ func main() {
 		<pre class="file" id="file1" style="display: none">package cache
 
 import (
-        "io"
         "log/slog"
-        "os"
         "sync"
         "time"
 
@@ -264,11 +277,24 @@ const (
         additionalGraceDuration = 5 * time.Second
 )
 
+const (
+        TypeMemory     = "memory"
+        TypeFile       = "file"
+        TypeKubernetes = "k8s"
+)
+
+type Storage interface {
+        // Persist the result
+        Write(result *speedtest.SpeedtestResult) error
+        // Read the result
+        Read() (*speedtest.SpeedtestResult, error)
+}
+
 type Cache struct {
-        persist      bool
-        path         string
         cacheTime    time.Duration
         cachedResult *speedtest.SpeedtestResult
+
+        storage Storage
 
         sync.RWMutex
 }
@@ -276,49 +302,25 @@ type Cache struct {
 // Create a new Cache instance and try to initialize it from disk if persist is true.
 // If the path is not writable, the cache will not persist to disk.
 // This function does not fail if it cannot read from disk, it will just log the error.
-func NewCache(persist bool, path string, cacheTime time.Duration) *Cache {
+func NewCache(s Storage, cacheTime time.Duration) *Cache {
         <span class="cov8" title="1">cache := &amp;Cache{
-                persist:   persist,
-                path:      path,
                 cacheTime: cacheTime,
+                storage:   s,
 </span>        }
 
-        <span class="cov8" title="1">if path == "" </span>{
-                <span class="cov8" title="1">cache.persist = false
-</span>        }
-        <span class="cov8" title="1">if !cache.persist </span>{
-                <span class="cov8" title="1">return cache
-</span>        }
-
-        // #nosec G302: Cache does not contain sensitive data, can be world readable
-        <span class="cov8" title="1">f, err := os.OpenFile(cache.path, os.O_CREATE|os.O_RDWR, 0644)
-        if err != nil </span>{
-                <span class="cov8" title="1">slog.Info("Failed to open cache file, will not persist cache to disk", slog.String("file", cache.path), slog.Any("error", err))
-                cache.persist = false
+        <span class="cov8" title="1">if cache.storage == nil </span>{
+                <span class="cov8" title="1">slog.Info("No cache storage provided, cache will not persist")
                 return cache
 </span>        }
-        <span class="cov8" title="1">defer f.Close()
+
+        <span class="cov8" title="1">cachedResult, err := cache.storage.Read()
+        if err != nil </span>{
+                <span class="cov8" title="1">slog.Error("Failed to read cached result", slog.Any("error", err))
+</span>        }
+        <span class="cov8" title="1">cache.cachedResult = cachedResult
 </span>
-        <span class="cov8" title="1">data, err := io.ReadAll(f)
-        if err != nil </span>{
-                <span class="cov0" title="0">slog.Info("Could not initialize cache from disk", slog.String("file", cache.path), slog.Any("error", err))
-                return cache
-</span>        }
-
-        <span class="cov8" title="1">if len(data) == 0 </span>{
-                <span class="cov8" title="1">slog.Info("Cache file is empty, starting with empty cache", slog.String("file", cache.path))
-                return cache
-</span>        }
-
-        <span class="cov8" title="1">cachedResult := &amp;speedtest.SpeedtestResult{}
-        err = cachedResult.UnmarshalJSON(data)
-        if err != nil </span>{
-                <span class="cov8" title="1">slog.Info("Could not unmarshal cache data from disk", slog.String("file", cache.path), slog.Any("error", err))
-</span>        } else {
-                <span class="cov8" title="1">slog.Info("Initialized cache from disk", slog.String("path", cache.path))
-                cache.cachedResult = cachedResult
-</span>        }
-        <span class="cov8" title="1">return cache</span>
+        <span class="cov8" title="1">slog.Info("Read cache from storage")
+        return cache</span>
 }
 
 // Return the currently cached result and whether it is still valid.
@@ -348,19 +350,13 @@ func (c *Cache) Save(result *speedtest.SpeedtestResult) {
         defer c.Unlock()
 </span>
         <span class="cov8" title="1">c.cachedResult = result
-        if !c.persist </span>{
+        if c.storage == nil </span>{
                 <span class="cov8" title="1">return
 </span>        }
 
-        <span class="cov8" title="1">data, err := result.MarshalJSON()
+        <span class="cov8" title="1">err := c.storage.Write(result)
         if err != nil </span>{
-                <span class="cov0" title="0">slog.Error("Could not marshal result to JSON", slog.Any("error", err))
-                return
-</span>        }
-        // #nosec G306: Cache does not contain sensitive data, can be world readable
-        <span class="cov8" title="1">err = os.WriteFile(c.path, data, 0644)
-        if err != nil </span>{
-                <span class="cov8" title="1">slog.Error("Could not write cache to disk", slog.String("file", c.path), slog.Any("error", err))
+                <span class="cov8" title="1">slog.Error("Failed to persist result in cache", slog.Any("error", err))
 </span>        }
 }
 
@@ -392,7 +388,291 @@ func (c *Cache) expiresAt() time.Time {
 }
 </pre>
 		
-		<pre class="file" id="file2" style="display: none">package collector
+		<pre class="file" id="file2" style="display: none">package cache
+
+import (
+        "fmt"
+        "log/slog"
+        "os"
+
+        "github.com/heathcliff26/speedtest-exporter/pkg/speedtest"
+)
+
+type fileStorage struct {
+        path string
+}
+
+func NewFileStorage(path string) Storage {
+        // #nosec G302: Cache does not contain sensitive data, can be world readable
+        // #nosec G304: Only called with hardcoded paths outside of testing.
+        <span class="cov8" title="1">f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0644)
+        if err != nil </span>{
+                <span class="cov8" title="1">slog.Error("Failed to open cache file", slog.String("file", path), slog.Any("error", err))
+                return nil
+</span>        }
+        <span class="cov8" title="1">defer f.Close()
+</span>
+        <span class="cov8" title="1">return &amp;fileStorage{
+                path: path,
+</span>        }
+}
+
+func (f *fileStorage) Read() (*speedtest.SpeedtestResult, error) {
+        <span class="cov8" title="1">data, err := os.ReadFile(f.path)
+        if err != nil </span>{
+                <span class="cov8" title="1">return nil, fmt.Errorf("could not read cache file '%s: %w'", f.path, err)
+</span>        }
+
+        <span class="cov8" title="1">if len(data) == 0 </span>{
+                <span class="cov8" title="1">slog.Debug("Cache file is empty", slog.String("path", f.path))
+                return nil, nil
+</span>        }
+
+        <span class="cov8" title="1">cachedResult := &amp;speedtest.SpeedtestResult{}
+        err = cachedResult.UnmarshalJSON(data)
+        if err != nil </span>{
+                <span class="cov8" title="1">return nil, fmt.Errorf("could not unmarshal cache data from file '%s': %w", f.path, err)
+</span>        }
+        <span class="cov8" title="1">return cachedResult, nil</span>
+}
+
+func (f *fileStorage) Write(result *speedtest.SpeedtestResult) error {
+        <span class="cov8" title="1">data, err := result.MarshalJSON()
+        if err != nil </span>{
+                <span class="cov0" title="0">return fmt.Errorf("could not marshal result to JSON: %w", err)
+</span>        }
+        // #nosec G306: Cache does not contain sensitive data, can be world readable
+        <span class="cov8" title="1">err = os.WriteFile(f.path, data, 0644)
+        if err != nil </span>{
+                <span class="cov8" title="1">return fmt.Errorf("could not write cache to file '%s': %w", f.path, err)
+</span>        }
+        <span class="cov8" title="1">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package cache
+
+import (
+        "bytes"
+        "crypto/tls"
+        "crypto/x509"
+        "encoding/json/v2"
+        "fmt"
+        "io"
+        "log/slog"
+        "net/http"
+        "os"
+        "strings"
+        "time"
+
+        "github.com/heathcliff26/speedtest-exporter/pkg/speedtest"
+)
+
+// #nosec G101: File Paths, not credentials
+var (
+        serviceAccountNamespaceFile = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+        serviceAccountTokenFile     = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        serviceAccountCaCertFile    = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+)
+
+const (
+        configmapNameEnv   = "CACHE_CONFIGMAP_NAME"
+        apiEndpointHostEnv = "KUBERNETES_SERVICE_HOST"
+        apiEndpointPortEnv = "KUBERNETES_SERVICE_PORT_HTTPS"
+
+        k8sCacheKey = "cache.json"
+)
+
+type ConfigMap struct {
+        ObjectMetadata `json:"metadata"`
+        Data           map[string]string `json:"data"`
+}
+
+type ObjectMetadata struct {
+        Name      string `json:"name"`
+        Namespace string `json:"namespace"`
+}
+
+type k8sStorage struct {
+        endpoint  string
+        name      string
+        namespace string
+
+        client http.Client
+}
+
+// Initialize a new k8s storage using in-cluster setup
+func NewK8sStorage() Storage {
+        <span class="cov8" title="1">host := os.Getenv(apiEndpointHostEnv)
+        port := os.Getenv(apiEndpointPortEnv)
+</span>
+        <span class="cov8" title="1">if host == "" || port == "" </span>{
+                <span class="cov8" title="1">slog.Error("Could not find kubernetes api endpoint", slog.String(apiEndpointHostEnv, host), slog.String(apiEndpointPortEnv, port))
+                return nil
+</span>        }
+
+        <span class="cov8" title="1">name := os.Getenv(configmapNameEnv)
+        if name == "" </span>{
+                <span class="cov8" title="1">slog.Error("Could not read configmap name from environment variable '" + configmapNameEnv + "'")
+</span>        }
+
+        <span class="cov8" title="1">ns, err := readFile(serviceAccountNamespaceFile)
+        if err != nil </span>{
+                <span class="cov8" title="1">slog.Error("Failed to read pod namespace", slog.Any("error", err))
+                return nil
+</span>        }
+
+        <span class="cov8" title="1">caCert, err := os.ReadFile(serviceAccountCaCertFile)
+        if err != nil </span>{
+                <span class="cov8" title="1">slog.Error("Failed to read CA certificate", slog.Any("error", err), slog.String("CA", serviceAccountCaCertFile))
+                return nil
+</span>        }
+        <span class="cov8" title="1">roots := x509.NewCertPool()
+        if !roots.AppendCertsFromPEM(caCert) </span>{
+                <span class="cov8" title="1">slog.Error("Failed to add CA Certificate")
+                return nil
+</span>        }
+
+        <span class="cov8" title="1">return &amp;k8sStorage{
+                endpoint:  fmt.Sprintf("https://%s:%s", host, port),
+                name:      name,
+                namespace: ns,
+                client: http.Client{
+                        Timeout: time.Second,
+                        Transport: &amp;http.Transport{
+                                TLSClientConfig: &amp;tls.Config{
+                                        RootCAs: roots,
+                                },
+                        },
+                },
+</span>        }
+}
+
+// Retrieves the configmap from kubernetes api
+// GET /api/v1/namespaces/{namespace}/configmaps/{name}
+func (ks *k8sStorage) Read() (*speedtest.SpeedtestResult, error) {
+        <span class="cov8" title="1">var cm ConfigMap
+        status, err := ks.doRequest(http.MethodGet, fmt.Sprintf("/api/v1/namespaces/%s/configmaps/%s", ks.namespace, ks.name), nil, &amp;cm)
+        if status == http.StatusNotFound </span>{
+                <span class="cov8" title="1">return nil, nil
+</span>        } else <span class="cov8" title="1">if err != nil </span>{
+                <span class="cov8" title="1">return nil, fmt.Errorf("failed to fetch configmap: %w", err)
+</span>        }
+
+        <span class="cov8" title="1">cachedResult := &amp;speedtest.SpeedtestResult{}
+        err = cachedResult.UnmarshalJSON([]byte(cm.Data[k8sCacheKey]))
+        if err != nil </span>{
+                <span class="cov8" title="1">return nil, fmt.Errorf("could not unmarshal cache data from configmap '%s/%s': %w", ks.namespace, ks.name, err)
+</span>        }
+        <span class="cov8" title="1">return cachedResult, nil</span>
+}
+
+// Patches or Creates the configmap in the kubernetes api
+// PATCH /api/v1/namespaces/{namespace}/configmaps/{name}
+// POST /api/v1/namespaces/{namespace}/configmaps
+func (ks *k8sStorage) Write(result *speedtest.SpeedtestResult) error {
+        <span class="cov8" title="1">data, err := result.MarshalJSON()
+        if err != nil </span>{
+                <span class="cov0" title="0">return fmt.Errorf("could not marshal result to JSON: %w", err)
+</span>        }
+        <span class="cov8" title="1">cm := &amp;ConfigMap{
+                Name:      ks.name,
+                Namespace: ks.namespace,
+                Data: map[string]string{
+                        k8sCacheKey: string(data),
+                },
+</span>        }
+
+        <span class="cov8" title="1">body, err := json.Marshal(cm)
+        if err != nil </span>{
+                <span class="cov0" title="0">return fmt.Errorf("failed to marshal configmap: %w", err)
+</span>        }
+
+        // Try patch first, since most of the time the configmap will already exist
+        <span class="cov8" title="1">status, err := ks.doRequest(http.MethodPatch, fmt.Sprintf("/api/v1/namespaces/%s/configmaps/%s", ks.namespace, ks.name), bytes.NewReader(body), nil)
+        if status != http.StatusNotFound &amp;&amp; err != nil </span>{
+                <span class="cov8" title="1">return fmt.Errorf("failed to patch configmap '%s/%s': %w", ks.namespace, ks.name, err)
+</span>        }
+        <span class="cov8" title="1">if err == nil </span>{
+                <span class="cov8" title="1">return nil
+</span>        }
+
+        // Configmap does not exist, create instead
+        <span class="cov8" title="1">_, err = ks.doRequest(http.MethodPost, fmt.Sprintf("/api/v1/namespaces/%s/configmaps", ks.namespace), bytes.NewReader(body), nil)
+        if err != nil </span>{
+                <span class="cov8" title="1">return fmt.Errorf("failed to create configmap '%s/%s': %w", ks.namespace, ks.name, err)
+</span>        }
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Send a request to the kubernetes api.
+// Reads the token from file on every request.
+func (ks *k8sStorage) doRequest(method string, uri string, body io.Reader, v interface{}) (int, error) {
+        <span class="cov8" title="1">req, err := http.NewRequest(method, ks.endpoint+uri, body)
+        if err != nil </span>{
+                <span class="cov8" title="1">return 0, fmt.Errorf("failed to create http request: %w", err)
+</span>        }
+
+        <span class="cov8" title="1">req.Header.Add("Accept", "application/json")
+        if body != nil </span>{
+                <span class="cov8" title="1">contentType := "application/json"
+                if method == http.MethodPatch </span>{
+                        <span class="cov8" title="1">contentType = "application/merge-patch+json"
+</span>                }
+                <span class="cov8" title="1">req.Header.Set("Content-Type", contentType)</span>
+        }
+
+        // Read the token, as it is rotatet.
+        // More efficient than checking for token rotation,
+        // as the client should only send a requests infrequently.
+        <span class="cov8" title="1">token, err := readFile(serviceAccountTokenFile)
+        if err != nil </span>{
+                <span class="cov8" title="1">return 0, fmt.Errorf("failed to read token: %w", err)
+</span>        }
+        <span class="cov8" title="1">req.Header.Add("Authorization", "Bearer "+token)
+</span>
+        <span class="cov8" title="1">res, err := ks.client.Do(req)
+        if err != nil </span>{
+                <span class="cov8" title="1">return 0, fmt.Errorf("failed to send request to '%s': %w", req.URL.String(), err)
+</span>        }
+        <span class="cov8" title="1">defer res.Body.Close()
+</span>
+        <span class="cov8" title="1">if res.StatusCode &gt;= 300 || res.StatusCode &lt; 200 </span>{
+                <span class="cov8" title="1">buf, err := io.ReadAll(res.Body)
+                if err != nil </span>{
+                        <span class="cov0" title="0">return res.StatusCode, fmt.Errorf("request returned with '%s', failed to read body: %w", res.Status, err)
+</span>                }
+                <span class="cov8" title="1">return res.StatusCode, fmt.Errorf("server responded with '%s': %s", res.Status, string(buf))</span>
+        }
+
+        <span class="cov8" title="1">contentType := res.Header.Get("Content-Type")
+        if contentType != "application/json" </span>{
+                <span class="cov8" title="1">return res.StatusCode, fmt.Errorf("request returned wrong Content-Type '%s', expected 'application/json'", contentType)
+</span>        }
+
+        <span class="cov8" title="1">if v == nil </span>{
+                <span class="cov8" title="1">return res.StatusCode, nil
+</span>        }
+        <span class="cov8" title="1">return res.StatusCode, json.UnmarshalRead(res.Body, v)</span>
+}
+
+// Read and trim the file
+func readFile(path string) (string, error) {
+        // #nosec G304: Only called with hardcoded values
+        <span class="cov8" title="1">data, err := os.ReadFile(path)
+        if err != nil </span>{
+                <span class="cov8" title="1">return "", fmt.Errorf("could not read '%s': %w", path, err)
+</span>        }
+
+        <span class="cov8" title="1">ns := strings.TrimSpace(string(data))
+        if len(ns) == 0 </span>{
+                <span class="cov8" title="1">return "", fmt.Errorf("could not read '%s', file was empty", path)
+</span>        }
+        <span class="cov8" title="1">return ns, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package collector
 
 import (
         "log/slog"
@@ -489,7 +769,7 @@ func (c *Collector) Collect(ch chan&lt;- prometheus.Metric) {
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package collector
+		<pre class="file" id="file5" style="display: none">package collector
 
 type ErrNoSpeedtest struct{}
 
@@ -498,7 +778,7 @@ func (e ErrNoSpeedtest) Error() string {
 </span>}
 </pre>
 		
-		<pre class="file" id="file4" style="display: none">package config
+		<pre class="file" id="file6" style="display: none">package config
 
 import (
         "log/slog"
@@ -507,6 +787,7 @@ import (
         "time"
 
         "github.com/heathcliff26/promremote/v2/promremote"
+        "github.com/heathcliff26/speedtest-exporter/pkg/cache"
         "go.yaml.in/yaml/v4"
 )
 
@@ -517,7 +798,7 @@ const (
         DEFAULT_LOG_LEVEL       = "info"
         DEFAULT_PORT            = 8080
         DEFAULT_CACHE           = 5 * time.Minute
-        DEFAULT_PERSIST_CACHE   = true
+        DEFAULT_CACHE_TYPE      = cache.TypeFile
         DEFAULT_REMOTE_JOB_NAME = "speedtest-exporter"
 )
 
@@ -538,7 +819,8 @@ type Config struct {
         Port         int           `yaml:"port,omitempty"`
         Instance     string        `yaml:"instance,omitempty"`
         Cache        time.Duration `yaml:"cache,omitempty"`
-        PersistCache bool          `yaml:"persistCache,omitempty"`
+        PersistCache *bool         `yaml:"persistCache,omitempty"`
+        CacheType    string        `yaml:"cacheType,omitempty"`
         SpeedtestCLI string        `yaml:"speedtestCLI,omitempty"`
         ServerID     int           `yaml:"serverID,omitempty"`
         Remote       RemoteConfig  `yaml:"remote,omitempty"`
@@ -561,11 +843,12 @@ func DefaultConfig() Config {
                 hostname = "localhost"
 </span>        }
         <span class="cov8" title="1">return Config{
-                LogLevel:     DEFAULT_LOG_LEVEL,
-                Port:         DEFAULT_PORT,
-                Instance:     hostname,
-                Cache:        DEFAULT_CACHE,
-                PersistCache: DEFAULT_PERSIST_CACHE,
+                LogLevel: DEFAULT_LOG_LEVEL,
+                Port:     DEFAULT_PORT,
+                Instance: hostname,
+                Cache:    DEFAULT_CACHE,
+                // TODO: Enable once persistCache is removed
+                //CacheType: DEFAULT_CACHE_TYPE,
                 Remote: RemoteConfig{
                         JobName: DEFAULT_REMOTE_JOB_NAME,
                 },
@@ -614,6 +897,22 @@ func LoadConfig(path string, env bool) (Config, error) {
 </span>                }
         }
 
+        // TODO: Remove once persistCache is removed
+        <span class="cov8" title="1">if c.PersistCache != nil </span>{
+                <span class="cov8" title="1">slog.Warn("'persistCache' is deprecated and will be removed in a future release. Use 'cacheType' instead.")
+                if c.CacheType == "" </span>{
+                        <span class="cov8" title="1">if *c.PersistCache </span>{
+                                <span class="cov8" title="1">c.CacheType = DEFAULT_CACHE_TYPE
+</span>                        } else {
+                                <span class="cov8" title="1">c.CacheType = cache.TypeMemory
+</span>                        }
+                }
+        }
+        // TODO: Remove once persistCache is removed
+        <span class="cov8" title="1">if c.CacheType == "" </span>{
+                <span class="cov8" title="1">c.CacheType = DEFAULT_CACHE_TYPE
+</span>        }
+
         <span class="cov8" title="1">return c, nil</span>
 }
 
@@ -661,7 +960,7 @@ func setLogLevel(level string) error {
 }
 </pre>
 		
-		<pre class="file" id="file5" style="display: none">package config
+		<pre class="file" id="file7" style="display: none">package config
 
 import "time"
 
@@ -682,7 +981,7 @@ func (e *ErrInvalidInterval) Error() string {
 </span>}
 </pre>
 		
-		<pre class="file" id="file6" style="display: none">package speedtest
+		<pre class="file" id="file8" style="display: none">package speedtest
 
 import "time"
 
@@ -709,7 +1008,7 @@ func MockSpeedtestResult(timestamp int64) *SpeedtestResult {
 </span>}
 </pre>
 		
-		<pre class="file" id="file7" style="display: none">package speedtest
+		<pre class="file" id="file9" style="display: none">package speedtest
 
 import (
         "bytes"
@@ -784,7 +1083,7 @@ func (s *SpeedtestCLI) Speedtest() *SpeedtestResult {
 }
 </pre>
 		
-		<pre class="file" id="file8" style="display: none">package speedtest
+		<pre class="file" id="file10" style="display: none">package speedtest
 
 import (
         "log/slog"
@@ -876,7 +1175,7 @@ func pickServer(serverList speedtest.Servers, serverID int) *speedtest.Server {
 }
 </pre>
 		
-		<pre class="file" id="file9" style="display: none">package speedtest
+		<pre class="file" id="file11" style="display: none">package speedtest
 
 import (
         "encoding/json/jsontext"
@@ -1056,7 +1355,7 @@ func (r *SpeedtestResult) UnmarshalJSON(data []byte) error {
 }
 </pre>
 		
-		<pre class="file" id="file10" style="display: none">package speedtest
+		<pre class="file" id="file12" style="display: none">package speedtest
 
 import (
         "log/slog"
@@ -1097,7 +1396,7 @@ func printSuccessMessage(res *SpeedtestResult) {
 </span>}
 </pre>
 		
-		<pre class="file" id="file11" style="display: none">package version
+		<pre class="file" id="file13" style="display: none">package version
 
 import (
         "runtime"
