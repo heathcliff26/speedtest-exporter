@@ -103,7 +103,7 @@ Usage of speedtest-exporter:
   -version
         Show the version information and exit
 ```
-An example configuration can be found [here](configs/example-config.yaml).
+An example configuration can be found [here](examples/configs/example-config.yaml).
 
 ## Metrics
 
