@@ -32,6 +32,10 @@ lint-helm:
 fmt:
 	gofmt -s -w ./cmd ./pkg
 
+# Generate manifests
+manifests:
+	hack/manifests.sh
+
 # Validate that all generated files are up to date
 validate:
 	hack/validate.sh
@@ -46,7 +50,7 @@ gosec:
 
 # Clean build artifacts
 clean:
-	rm -rf bin coverprofiles coverprofile.out
+	hack/clean.sh
 
 # Show this help message
 help:
@@ -65,6 +69,7 @@ help:
 	lint \
 	lint-helm \
 	fmt \
+	manifests \
 	validate \
 	update-deps \
 	gosec \

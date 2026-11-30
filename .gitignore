@@ -1,6 +1,9 @@
 # Ignore binaries
 /bin
 
+# Ignore generated manifests
+/manifests/release
+
 # Ignore files created for testing
 test-*.yaml
 
