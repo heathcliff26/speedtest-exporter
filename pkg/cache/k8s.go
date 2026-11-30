@@ -24,7 +24,7 @@ var (
 )
 
 const (
-	configmapNameEnv   = "CONFIGMAP_NAME"
+	configmapNameEnv   = "CACHE_CONFIGMAP_NAME"
 	apiEndpointHostEnv = "KUBERNETES_SERVICE_HOST"
 	apiEndpointPortEnv = "KUBERNETES_SERVICE_PORT_HTTPS"
 
@@ -185,23 +185,23 @@ func (ks *k8sStorage) doRequest(method string, uri string, body io.Reader, v int
 	}
 	defer res.Body.Close()
 
+	if res.StatusCode >= 300 || res.StatusCode < 200 {
+		buf, err := io.ReadAll(res.Body)
+		if err != nil {
+			return res.StatusCode, fmt.Errorf("request returned with '%s', failed to read body: %w", res.Status, err)
+		}
+		return res.StatusCode, fmt.Errorf("server responded with '%s': %s", res.Status, string(buf))
+	}
+
 	contentType := res.Header.Get("Content-Type")
 	if contentType != "application/json" {
 		return res.StatusCode, fmt.Errorf("request returned wrong Content-Type '%s', expected 'application/json'", contentType)
 	}
 
-	if res.StatusCode < 300 && res.StatusCode >= 200 {
-		if v == nil {
-			return res.StatusCode, nil
-		}
-		return res.StatusCode, json.UnmarshalRead(res.Body, v)
+	if v == nil {
+		return res.StatusCode, nil
 	}
-
-	buf, err := io.ReadAll(res.Body)
-	if err != nil {
-		return res.StatusCode, fmt.Errorf("request returned with '%s', failed to read body: %w", res.Status, err)
-	}
-	return res.StatusCode, fmt.Errorf("server responded with '%s': %s", res.Status, string(buf))
+	return res.StatusCode, json.UnmarshalRead(res.Body, v)
 }
 
 // Read and trim the file
