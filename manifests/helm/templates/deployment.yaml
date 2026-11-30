@@ -25,6 +25,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      serviceAccountName: {{ include "speedtest-exporter.serviceAccountName" . }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -41,8 +42,10 @@ spec:
           {{- end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- with .Values.env }}
           env:
+            - name: CACHE_CONFIGMAP_NAME
+              value: "{{ include "speedtest-exporter.fullname" . }}-cache"
+          {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .Values.envFrom }}

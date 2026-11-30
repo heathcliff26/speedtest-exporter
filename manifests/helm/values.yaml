@@ -23,7 +23,7 @@ config:
   #   memory: Cache does not persist between restarts
   #   file: Cache is written to a file
   #   k8s: Cache is stored in a kubernetes configmap. Uses in-cluster config
-  cacheType: "file"
+  cacheType: "k8s"
   # When not empty, tells the exporter to use an external speedtest-cli binary instead of using go-native implementation
   speedtestCLI: ""
   # Optional Ookla server ID to pin the speedtest to instead of auto-selecting the lowest latency server. 0 means automatic.
@@ -43,6 +43,7 @@ config:
     username: ""
     password: ""
 
+# Configure PVC settings for cache when using type "file"
 cache:
   # Name of an existing PersistentVolume to use. Takes priority over storageClassName
   volumeName: ""
@@ -62,6 +63,20 @@ imagePullSecrets: []
 # This is to override the chart name.
 nameOverride: ""
 fullnameOverride: ""
+
+# This section builds out the service account.
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+# RBAC configuration
+rbac:
+  create: true
 
 # Configure the environment variables for the container
 env: []
