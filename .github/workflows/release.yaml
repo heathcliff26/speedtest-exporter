@@ -48,6 +48,20 @@ jobs:
       latest: ${{ inputs.latest }}
     secrets: inherit
 
+  build-manifests:
+    uses: heathcliff26/ci/.github/workflows/golang-build.yaml@main
+    needs:
+      - tag
+    permissions:
+      contents: read
+    with:
+      release: "${{ inputs.tag }}"
+      artifact: "manifests/release/*.yaml"
+      artifact-name: "manifests"
+      cmd: "make manifests"
+      cache: false
+    secrets: inherit
+
   push-helm:
     uses: heathcliff26/ci/.github/workflows/push-helm-chart.yaml@main
     permissions:
@@ -55,6 +69,7 @@ jobs:
       packages: write
     needs:
       - build
+      - build-manifests
     with:
       tag: "${{ inputs.tag }}"
     secrets: inherit
@@ -69,6 +84,6 @@ jobs:
       draft: ${{ inputs.draft }}
       update: ${{ inputs.update }}
       tag: ${{ inputs.tag }}
-      release-artifacts: ""
+      artifacts: "manifests"
       prerelease: ${{ inputs.prerelease }}
     secrets: inherit
