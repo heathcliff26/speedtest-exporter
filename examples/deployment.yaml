@@ -1,0 +1,208 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: speedtest-exporter
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: speedtest-exporter
+  namespace: speedtest-exporter
+  labels:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: speedtest-exporter-config
+  namespace: speedtest-exporter
+  labels:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+data:
+  config.yaml: |-
+    cache: 5m
+    cacheType: k8s
+    instance: ""
+    logLevel: info
+    port: 8080
+    remote:
+      enable: false
+      instance: ""
+      jobName: speedtest-exporter
+      password: ""
+      url: ""
+      username: ""
+    serverID: 0
+    speedtestCLI: ""
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: speedtest-exporter
+  namespace: speedtest-exporter
+  labels:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  resourceNames:
+    - "speedtest-exporter-cache"
+  verbs:
+  - get
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: speedtest-exporter
+  namespace: speedtest-exporter
+  labels:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+subjects:
+  - kind: ServiceAccount
+    name: speedtest-exporter
+roleRef:
+  kind: Role
+  name: speedtest-exporter
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: speedtest-exporter
+  namespace: speedtest-exporter
+  labels:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+spec:
+  type: ClusterIP
+  ipFamilyPolicy: PreferDualStack
+  ipFamilies:
+    - IPv4
+    - IPv6
+  ports:
+    - port: 8080
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: speedtest-exporter
+  namespace: speedtest-exporter
+  labels:
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: speedtest-exporter
+      app.kubernetes.io/instance: speedtest-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: speedtest-exporter
+        app.kubernetes.io/instance: speedtest-exporter
+        app.kubernetes.io/version: "latest"
+    spec:
+      serviceAccountName: speedtest-exporter
+      securityContext:
+        fsGroup: 65534
+      containers:
+        - name: speedtest-exporter
+          image: "ghcr.io/heathcliff26/speedtest-exporter:latest"
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CACHE_CONFIGMAP_NAME
+              value: "speedtest-exporter-cache"
+          args:
+            - "-config"
+            - "/config/config.yaml"
+            - "-env"
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+            timeoutSeconds: 1
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 1
+          resources:
+            requests:
+              cpu: 30m
+              memory: 20Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config/config.yaml
+              subPath: config.yaml
+      volumes:
+        - name: config
+          configMap:
+            name: speedtest-exporter-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: speedtest-exporter
+  namespace: speedtest-exporter
+  labels:
+    release: monitoring
+    app.kubernetes.io/name: speedtest-exporter
+    app.kubernetes.io/instance: speedtest-exporter
+    app.kubernetes.io/version: "latest"
+spec:
+  endpoints:
+    - port: metrics
+      scrapeTimeout: 1m
+      interval: "5m"
+      relabelings:
+        - replacement: "speedtest-exporter"
+          action: replace
+          targetLabel: job
+        - replacement: "speedtest-exporter"
+          action: replace
+          targetLabel: instance
+        - action: labeldrop
+          regex: pod
+  namespaceSelector:
+    matchNames:
+    - speedtest-exporter
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: speedtest-exporter
+      app.kubernetes.io/instance: speedtest-exporter
