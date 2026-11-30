@@ -58,8 +58,13 @@ rules:
     - "speedtest-exporter-cache"
   verbs:
   - get
-  - create
   - patch
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - create
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
